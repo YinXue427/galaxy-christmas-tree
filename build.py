@@ -111,6 +111,111 @@ js = once_replace(js, 'Db="./audio/fireworks/"', audio_js, "audio-map")
 js = once_replace(js, "globalThis.fetch(Db+r)", "globalThis.fetch(WIN_AUDIO[r]||Db+r)", "audio-fetch")
 
 # ---------------------------------------------------------------------------
+# 4.7) 圣诞树细节增强：螺旋彩灯串 + 玻璃彩球 + 树身星芒闪粉
+#      沿用原着色器的类型编号（0..14 已有），新增 15 = 彩灯珠、16 = 玻璃彩球
+# ---------------------------------------------------------------------------
+# ① 新增粒子随树体一起旋转 / 参与开场倒数数字重组
+js = once_replace(
+    js,
+    "bool treeBody = kind == 1 || kind == 2 || kind == 3 || kind == 8 || kind == 11\n    || (kind == 10 && position.y >= 0.4);",
+    "bool treeBody = kind == 1 || kind == 2 || kind == 3 || kind == 8 || kind == 11 || kind == 15 || kind == 16\n    || (kind == 10 && position.y >= 0.4);",
+    "detail-treeBody",
+)
+js = once_replace(
+    js,
+    "} else if (kind == 1 || kind == 2 || kind == 3 || kind == 7 || kind == 8 || kind == 10 || kind == 11) {",
+    "} else if (kind == 1 || kind == 2 || kind == 3 || kind == 7 || kind == 8 || kind == 10 || kind == 11 || kind == 15 || kind == 16) {",
+    "detail-spin",
+)
+# ② 彩球配色：红 / 金 / 冰蓝 / 银 四种玻璃球（按 aColorSpec.z 取档）
+js = once_replace(
+    js,
+    "  vec3 col = resolveRoleColor(aColorSpec.x, aColorSpec.z, p.y) * aColorSpec.y * introFade;",
+    "  vec3 col = resolveRoleColor(aColorSpec.x, aColorSpec.z, p.y) * aColorSpec.y * introFade;\n"
+    "  if (kind == 16) {\n"
+    "    float ballPick = aColorSpec.z;\n"
+    "    vec3 ballCol = ballPick < 0.32 ? vec3(2.6, 0.34, 0.30) : (ballPick < 0.62 ? vec3(2.5, 1.35, 0.36) : (ballPick < 0.85 ? vec3(0.40, 1.15, 2.55) : vec3(1.45, 1.40, 1.50)));\n"
+    "    col = ballCol * aColorSpec.y * introFade;\n"
+    "  }",
+    "detail-ball-color",
+)
+# ③ 朝向明暗：背面彩球压暗、彩灯略暗
+js = once_replace(
+    js,
+    "  if (kind == 1 || kind == 2 || kind == 8) {\n    col *= mix(0.48 + 0.52 * smoothstep(-0.65, 0.65, facing), 1.0, morph * 0.65);",
+    "  if (kind == 16) {\n"
+    "    col *= mix(0.34, 1.0, smoothstep(-0.55, 0.45, facing));\n"
+    "  } else if (kind == 15) {\n"
+    "    col *= mix(0.55, 1.0, smoothstep(-0.60, 0.50, facing));\n"
+    "  } else if (kind == 1 || kind == 2 || kind == 8) {\n"
+    "    col *= mix(0.48 + 0.52 * smoothstep(-0.65, 0.65, facing), 1.0, morph * 0.65);",
+    "detail-facing",
+)
+# ④ 点精灵尺寸上限：彩球 64px、彩灯 16px
+js = once_replace(
+    js,
+    "  float maxSize = (kind == 6) ? 96.0\n    : ((kind == 12) ? 52.0\n    : ((kind == 5) ? 16.0",
+    "  float maxSize = (kind == 6) ? 96.0\n    : ((kind == 12) ? 52.0\n    : ((kind == 16) ? 34.0\n    : ((kind == 15) ? 16.0\n    : ((kind == 5) ? 16.0",
+    "detail-maxsize-head",
+)
+js = once_replace(
+    js,
+    ": ((kind == 4 || kind == 7) ? 9.0 : 12.0)))));",
+    ": ((kind == 4 || kind == 7) ? 9.0 : 12.0)))))));",
+    "detail-maxsize-tail",
+)
+# ⑤ 片元着色器：彩灯珠 = 小亮核 + 呼吸闪烁；玻璃彩球 = 球面漫反射 + 高光 + 边缘透光
+js = once_replace(
+    js,
+    "    gain = 0.45;\n  } else {\n    glow = 0.95 * exp(-rr * 7.0) + 0.025 * exp(-rr * 2.0);",
+    "    gain = 0.45;\n"
+    "  } else if (v_kind == 15) {\n"
+    "    float tw = 0.5 + 0.5 * sin(u_time * (2.1 + v_speed) + v_phase);\n"
+    "    pulse = 0.34 + 0.66 * pow(tw, 1.7);\n"
+    "    glow = 0.95 * exp(-rr * 21.0) + 0.11 * exp(-rr * 3.0);\n"
+    "    gain = 0.80;\n"
+    "  } else if (v_kind == 16) {\n"
+    "    float zb = sqrt(max(0.0, 1.0 - rr));\n"
+    "    vec3 nb = vec3(p.x, -p.y, zb);\n"
+    "    float wrap = clamp((dot(nb, normalize(vec3(-0.40, 0.56, 0.72))) + 0.30) / 1.30, 0.0, 1.0);\n"
+    "    float spec = pow(clamp(dot(nb, normalize(vec3(-0.34, 0.48, 0.81))), 0.0, 1.0), 58.0);\n"
+    "    float spec2 = pow(clamp(dot(nb, normalize(vec3(0.52, -0.42, 0.74))), 0.0, 1.0), 16.0) * 0.05;\n"
+    "    float rim = pow(1.0 - zb, 2.4);\n"
+    "    float edge = 1.0 - smoothstep(0.90, 1.0, sqrt(rr));\n"
+    "    vec3 body = v_color * (0.05 + 0.72 * wrap * wrap + 0.42 * rim * wrap);\n"
+    "    body += vec3(1.0, 0.95, 0.88) * (spec * 1.15 + spec2);\n"
+    "    body *= 0.94 + 0.06 * sin(u_time * 1.4 + v_phase);\n"
+    "    fragColor = vec4(body * edge, 1.0);\n"
+    "    return;\n"
+    "  } else {\n    glow = 0.95 * exp(-rr * 7.0) + 0.025 * exp(-rr * 2.0);",
+    "detail-fragment",
+)
+# ⑥ 粒子生成：在 rebuild() 末尾追加三组粒子
+detail_gen = (
+    # 彩灯串：沿主螺旋丝带等距排布的小灯珠，冷暖交替
+    "const ledN=Math.max(28,d(520));"
+    "for(let x=0;x<ledN;x++){const q0=Math.min(.985,(x+i.rand()*.9)/ledN),q1=Yn(q0),q2=Oa(q0),"
+    "q3=q1[0]-.38*q2+i.between(.05,.13),q4=q1[2]+i.between(-.04,.04),q5=q3*Math.cos(q1[1]),q6=q3*Math.sin(q1[1]),"
+    "q7=i.pick([4,0,2,1],[.38,.24,.26,.12]),q8=i.between(0,rn);"
+    "r.push(q5,q4,q6);const qA=f(q5,q4,q6,15,i);o.push(qA[0],qA[1],qA[2]);"
+    "a.push(q7,1,q8);l.push(i.between(.08,.12));c.push(i.between(0,rn));h.push(15);u.push(i.between(.25,.9))}"
+    # 玻璃彩球：散布在树冠外层的枝面上（非沿丝带成串），红/金/冰蓝/银
+    "const ballN=Math.max(12,d(190));"
+    "for(let x=0;x<ballN;x++){const q0=i.rand()*.94+.03,q1=Yn(q0),q2=3.72*Math.pow(1-q0,.9),"
+    "q3=q2*i.between(.70,.96),q4=q1[2]-i.between(.02,.16),q5=i.between(0,rn),"
+    "q6=q3*Math.cos(q5),q8=q3*Math.sin(q5),q7=i.rand();"
+    "r.push(q6,q4,q8);const qA=f(q6,q4,q8,16,i);o.push(qA[0],qA[1],qA[2]);"
+    "a.push(0,i.between(.82,1.08),q7);l.push(i.between(.11,.225)*(i.rand()<.14?1.28:1));c.push(i.between(0,rn));h.push(16);u.push(i.between(.2,.4))}"
+    # 星芒闪粉：整棵树的枝面均匀撒上会眨眼的十字星芒
+    "for(let x=0;x<d(820);x++){const q0=Math.pow(i.rand(),.8)*.95,q1=Yn(q0),"
+    "q2=q1[0]*Math.sqrt(i.between(.08,1)),q3=q1[1],q4=q1[2]+i.normal(0,.06),q5=i.pick([2,0,4],[.5,.3,.2]),"
+    "q6=i.rand()<.06?i.between(.28,.38):i.between(.1,.2);"
+    "g(q2*Math.cos(q3),q4,q2*Math.sin(q3),q5,i.between(1.0,1.5),.2,q6,10,i.between(.25,.85))}"
+    "return this.particleCount=r.length/3+1,"
+)
+js = once_replace(js, "return this.particleCount=r.length/3+1,", detail_gen, "detail-generate")
+
+# ---------------------------------------------------------------------------
 # 5) 新增：打字机效果展示祝福文案，并且永不淡出（常驻）
 # ---------------------------------------------------------------------------
 persistent_fn = r'''async _showBlessingPersistent(){if(!this.introPoetry||this._poemLocked)return;this._poemLocked=!0,this.poetryRunId+=1;const e=this.poetryRunId;for(const n of this.poetryTimers)clearTimeout(n);this.poetryTimers=[],this.poetryToEl.textContent="",this.poetryLinesEl.innerHTML="";const t=this._preloadBlessingFonts(this.blessing),n=await this._waitForBlessingFonts(this.blessing,2200);if(e!==this.poetryRunId||!this.introPoetry)return;this.introPoetry.classList.toggle("poetry-font-ready",n),n||t.then(o=>{o&&e===this.poetryRunId&&this.introPoetry&&this.introPoetry.classList.add("poetry-font-ready")});const o=(a,l)=>{const c=setTimeout(a,l);return this.poetryTimers.push(c),c};this.introPoetry.classList.remove("hidden","is-fading"),requestAnimationFrame(()=>{e===this.poetryRunId&&this.introPoetry.classList.add("is-visible")});const a=document.createElement("span");a.className="typing-cursor";let l=240;const c=Array.from(this.blessing.to||"");c.forEach((h,u)=>{o(()=>{this.poetryToEl.textContent=c.slice(0,u+1).join(""),this.poetryToEl.appendChild(a)},l),l+=58}),l+=180;const lines=this.blessing.lines||[];let lastIdx=-1;lines.forEach((h,u)=>{h.trim()&&(lastIdx=u)});lines.forEach((h,u)=>{const d=Array.from(h),f=document.createElement("div"),g=!h.trim(),_=u===lastIdx&&!!h.trim();f.className="poetry-line"+(g?" poetry-gap":"")+(_?" poetry-sign":""),this.poetryLinesEl.appendChild(f);if(!d.length){l+=100;return}d.forEach((m,p)=>{o(()=>{f.textContent=d.slice(0,p+1).join(""),f.appendChild(a)},l),l+=44}),l+=150});o(()=>{a.remove()},l+520)}'''

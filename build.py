@@ -106,7 +106,20 @@ for fn in sorted(os.listdir(audio_dir)):
         raw = open(os.path.join(audio_dir, fn), "rb").read()
         audio_map[fn] = "data:audio/mpeg;base64," + base64.b64encode(raw).decode("ascii")
 assert len(audio_map) == 9, audio_map.keys()
-audio_js = 'Db="./audio/fireworks/",WIN_AUDIO=' + json.dumps(audio_map, ensure_ascii=False)
+# 祝福照片（album.json + make_photos.py 生成）同样以 data URL 内联
+album = json.load(open(os.path.join(BASE, "album.json"), encoding="utf-8"))
+album_js = []
+for item in album:
+    raw = open(os.path.join(SRC, "blessing_photos", item["photo"]), "rb").read()
+    album_js.append({
+        "id": item["id"], "chapter": item["chapter"],
+        "url": "data:image/jpeg;base64," + base64.b64encode(raw).decode("ascii"),
+        "letter": item["letter"],
+    })
+album_literal = json.dumps(album_js, ensure_ascii=False)
+assert "</script" not in album_literal and "<!--" not in album_literal
+audio_js = ('Db="./audio/fireworks/",WIN_AUDIO=' + json.dumps(audio_map, ensure_ascii=False)
+            + ',WIN_ALBUM=' + album_literal)
 js = once_replace(js, 'Db="./audio/fireworks/"', audio_js, "audio-map")
 js = once_replace(js, "globalThis.fetch(Db+r)", "globalThis.fetch(WIN_AUDIO[r]||Db+r)", "audio-fetch")
 
@@ -218,12 +231,70 @@ js = once_replace(js, "return this.particleCount=r.length/3+1,", detail_gen, "de
 # ---------------------------------------------------------------------------
 # 5) 新增：打字机效果展示祝福文案，并且永不淡出（常驻）
 # ---------------------------------------------------------------------------
-persistent_fn = r'''async _showBlessingPersistent(){if(!this.introPoetry||this._poemLocked)return;this._poemLocked=!0,this.poetryRunId+=1;const e=this.poetryRunId;for(const n of this.poetryTimers)clearTimeout(n);this.poetryTimers=[],this.poetryToEl.textContent="",this.poetryLinesEl.innerHTML="";const t=this._preloadBlessingFonts(this.blessing),n=await this._waitForBlessingFonts(this.blessing,2200);if(e!==this.poetryRunId||!this.introPoetry)return;this.introPoetry.classList.toggle("poetry-font-ready",n),n||t.then(o=>{o&&e===this.poetryRunId&&this.introPoetry&&this.introPoetry.classList.add("poetry-font-ready")});const o=(a,l)=>{const c=setTimeout(a,l);return this.poetryTimers.push(c),c};this.introPoetry.classList.remove("hidden","is-fading"),requestAnimationFrame(()=>{e===this.poetryRunId&&this.introPoetry.classList.add("is-visible")});const a=document.createElement("span");a.className="typing-cursor";let l=240;const c=Array.from(this.blessing.to||"");c.forEach((h,u)=>{o(()=>{this.poetryToEl.textContent=c.slice(0,u+1).join(""),this.poetryToEl.appendChild(a)},l),l+=58}),l+=180;const lines=this.blessing.lines||[];let lastIdx=-1;lines.forEach((h,u)=>{h.trim()&&(lastIdx=u)});lines.forEach((h,u)=>{const d=Array.from(h),f=document.createElement("div"),g=!h.trim(),_=u===lastIdx&&!!h.trim();f.className="poetry-line"+(g?" poetry-gap":"")+(_?" poetry-sign":""),this.poetryLinesEl.appendChild(f);if(!d.length){l+=100;return}d.forEach((m,p)=>{o(()=>{f.textContent=d.slice(0,p+1).join(""),f.appendChild(a)},l),l+=44}),l+=150});o(()=>{a.remove()},l+520)}'''
+persistent_fn = r'''async _showBlessingPersistent(){if(!this.introPoetry||this._poemLocked)return;this._poemLocked=!0,this.poetryRunId+=1;const e=this.poetryRunId;for(const n of this.poetryTimers)clearTimeout(n);this.poetryTimers=[],this.poetryToEl.textContent="",this.poetryLinesEl.innerHTML="";const t=this._preloadBlessingFonts(this.blessing),n=await this._waitForBlessingFonts(this.blessing,2200);if(e!==this.poetryRunId||!this.introPoetry)return;this.introPoetry.classList.toggle("poetry-font-ready",n),n||t.then(o=>{o&&e===this.poetryRunId&&this.introPoetry&&this.introPoetry.classList.add("poetry-font-ready")});const o=(a,l)=>{const c=setTimeout(a,l);return this.poetryTimers.push(c),c};this.introPoetry.classList.remove("hidden","is-fading"),requestAnimationFrame(()=>{e===this.poetryRunId&&this.introPoetry.classList.add("is-visible")});const a=document.createElement("span");a.className="typing-cursor";let l=240;const c=Array.from(this.blessing.to||"");c.forEach((h,u)=>{o(()=>{this.poetryToEl.textContent=c.slice(0,u+1).join(""),this.poetryToEl.appendChild(a)},l),l+=58}),l+=180;const lines=this.blessing.lines||[];let lastIdx=-1;lines.forEach((h,u)=>{h.trim()&&(lastIdx=u)});lines.forEach((h,u)=>{const d=Array.from(h),f=document.createElement("div"),g=!h.trim(),_=u===lastIdx&&!!h.trim();f.className="poetry-line"+(g?" poetry-gap":"")+(_?" poetry-sign":""),this.poetryLinesEl.appendChild(f);if(!d.length){l+=100;return}d.forEach((m,p)=>{o(()=>{f.textContent=d.slice(0,p+1).join(""),f.appendChild(a)},l),l+=44}),l+=150});o(()=>{a.remove()},l+520),o(()=>{e===this.poetryRunId&&this._winOnTypingDone()},l+640)}'''
 js = once_replace(
     js,
     "_initGreeting(){this.greetingEl.textContent=this.savedGreeting}",
     persistent_fn + "_initGreeting(){this.greetingEl.textContent=this.savedGreeting}",
     "add-persistent-method",
+)
+
+# ---------------------------------------------------------------------------
+# 5.5) 星河来信：祝福照片挂件 · 点击树顶星星让星云散开 · 点击照片读信
+# ---------------------------------------------------------------------------
+win_methods_fn = r'''/* ================= 星河来信：星星引导 · 星云散开 · 祝福照片 · 信纸 ================= */
+_winAddAlbum(){window.__win=this;try{const w=this.experience.photoWall;WIN_ALBUM.forEach(p=>{w.addPhoto({id:p.id,dataUrl:p.url})});const qi=w.items.find(x=>x.id==="quiet");qi&&(qi.scatterBase.y+=2.8);w.visible||w.setVisible(!0)}catch(err){console.warn("WIN album init failed",err)}}
+_winOnTypingDone(){if(this._winGuideReady)return;this._winGuideReady=!0;this._winBindEvents();this._winTick()}
+_winBindEvents(){if(this._winBound)return;this._winBound=!0;window.__win=this;const ex=this.experience,cv=ex.canvas,down={x:0,y:0,t:0};
+cv.addEventListener("pointerdown",e=>{down.x=e.clientX;down.y=e.clientY;down.t=performance.now()},{passive:!0});
+cv.addEventListener("pointerup",e=>{if(e.pointerType==="mouse"&&e.button!==0)return;if(!this._winGuideReady||ex.mode!=="TREE"||ex.scatterFactor>.03)return;if(Math.hypot(e.clientX-down.x,e.clientY-down.y)>10||performance.now()-down.t>520)return;if(ex.dragging&&ex.dragging.size)return;const info=this._winStarInfo();info&&Math.hypot(e.clientX-info.x,e.clientY-info.y)<=info.r&&this._winStarTap()});
+window.addEventListener("resize",()=>{this._winGuideReady&&this._winUpdateGuide()},{passive:!0});
+window.addEventListener("keydown",e=>{if(e.key==="Escape"&&this._winLetterOpen){e.preventDefault();this._winCloseLetter()}})}
+_winStarInfo(){const ex=this.experience,tp=ex.treeParticles,su=tp.starUniforms,cam=ex.camera,cv=ex.canvas;const i0=su.u_intro.value,v0=su.u_countdownVisibility.value;let t=(i0-.70)/.22;t=t<0?0:t>1?1:t;const starP=t*t*(3-2*t)*v0;if(starP<=.05)return null;tp.starPoints.updateMatrixWorld();const g=tp.starGeometry.attributes.position,v=tp._starHitPoint.set(g.getX(0),g.getY(0),g.getZ(0));v.applyMatrix4(tp.starPoints.matrixWorld).applyMatrix4(cam.matrixWorldInverse);const depth=-v.z;v.applyMatrix4(cam.projectionMatrix);const rect=cv.getBoundingClientRect(),x=rect.left+(v.x*.5+.5)*rect.width,y=rect.top+(1-(v.y*.5+.5))*rect.height,pop=starP*(1+.34*Math.sin(starP*Math.PI)),px=Math.min(224,Math.max(2,1.62*2.15*su.u_pixelScale.value*pop/Math.max(depth,.1)));return{x,y,r:Math.max(38,px*.58)}}
+_winStarTap(){const ex=this.experience;if(ex.mode!=="TREE"||this._winScattering)return;this._winScattering=!0;try{this.sound&&this.sound.playSfx("explode")}catch(err){}try{const c=ex._crownVec||ex._hitPoint.set(0,9.9,0);ex.sparkBurst.trigger(c,ex.targetTheme.sparkColors);ex.treeParticles.triggerPulse(c)}catch(err){}this._winAddAlbum();this.introPoetry&&this.introPoetry.classList.add("poetry-dismissed");ex.setMode("SCATTER");try{this.syncModeUI()}catch(err){}this._winScatterQuiet=!1;setTimeout(()=>{this._winScattering=!1},900)}
+_winBuildGuideDom(){if(!this._winGuide){const g=document.createElement("div");g.id="win-star-guide";g.setAttribute("aria-hidden","true");g.innerHTML='<div class="win-star-ring"></div><div class="win-star-tip">轻触树顶的星星 · 让星云散开</div>';document.body.appendChild(g);this._winGuide=g}if(!this._winScatter){const s=document.createElement("div");s.id="win-scatter-ui";s.innerHTML='<div class="win-scatter-tip">轻触一张照片，读一封信</div><button type="button" class="win-return-btn">✦ 回到圣诞树</button>';document.body.appendChild(s);s.querySelector(".win-return-btn").addEventListener("click",()=>this._winBackToTree());this._winScatter=s}}
+_winResetScatterHintTimer(){const s=this._winScatter;if(!s)return;s.classList.remove("is-quiet");clearTimeout(this._winQuietTimer);this._winQuietTimer=setTimeout(()=>{s.classList.add("is-quiet")},9000)}
+_winUpdateGuide(){const ex=this.experience;this._winGuide||this._winBuildGuideDom();const g=this._winGuide,s=this._winScatter,mode=ex.mode;let guideOn=!1,scatterOn=!1;if(this._winGuideReady&&mode==="TREE"&&ex.scatterFactor<.05&&!this._winLetterOpen)guideOn=!0;else if(mode==="SCATTER"&&ex.scatterFactor>.42)scatterOn=!0;if(guideOn){const info=this._winStarInfo();if(info){g.style.transform="translate3d("+info.x.toFixed(1)+"px,"+info.y.toFixed(1)+"px,0)";const r=Math.round(info.r+10);g._r!==r&&(g._r=r,g.style.setProperty("--r",r+"px"));g.classList.contains("is-on")||g.classList.add("is-on")}else g.classList.contains("is-on")&&g.classList.remove("is-on")}else g.classList.contains("is-on")&&g.classList.remove("is-on");if(scatterOn){if(!s.classList.contains("is-on")){s.classList.add("is-on");this._winResetScatterHintTimer()}}else s.classList.contains("is-on")&&s.classList.remove("is-on")}
+_winTick(){if(this._winRaf)return;const step=()=>{this._winRaf=requestAnimationFrame(step);this._winUpdateGuide()};this._winRaf=requestAnimationFrame(step)}
+_winOnFocusChange(id){if(id){if(!WIN_ALBUM.some(p=>p.id===id))return;clearTimeout(this._winFocusTimer);this.experience.photoWall.visible||this.experience.photoWall.setVisible(!0);this._winFocusTimer=setTimeout(()=>{const ex=this.experience;ex.mode==="FOCUS"&&ex.focusedPhotoId===id&&this._winOpenLetter(id)},760)}else{clearTimeout(this._winFocusTimer);this._winLetterOpen&&this._winHideLetter()}}
+_winEnsureLetterDom(){if(this._winLetterEl)return this._winLetterEl;const el=document.createElement("div");el.id="win-letter";el.className="win-letter";el.setAttribute("aria-hidden","true");el.innerHTML='<div class="win-letter-paper" role="dialog" aria-modal="true" aria-label="星河来信"><div class="win-letter-head"><span class="win-letter-star">✦</span><span class="win-letter-chapter" id="win-letter-chapter"></span><span class="win-letter-star">✦</span></div><div class="win-letter-greet" id="win-letter-greet"></div><div class="win-letter-body" id="win-letter-body"></div><div class="win-letter-sign" id="win-letter-sign"><div class="win-letter-sign-name">你最好的朋友 <span class="win-letter-vibes">YinXue</span></div><div class="win-letter-date">2026 · 圣诞夜</div></div><div class="win-seal" aria-hidden="true">菡</div><button class="win-letter-close" type="button">轻轻合上</button></div>';document.body.appendChild(el);el.addEventListener("click",e=>{e.target===el&&this._winCloseLetter()});el.querySelector(".win-letter-close").addEventListener("click",()=>this._winCloseLetter());this._winLetterEl=el;return el}
+_winOpenLetter(id){const p=WIN_ALBUM.find(q=>q.id===id);if(!p)return;const el=this._winEnsureLetterDom(),ch=el.querySelector("#win-letter-chapter"),gr=el.querySelector("#win-letter-greet"),body=el.querySelector("#win-letter-body"),sign=el.querySelector("#win-letter-sign");ch.textContent="星河来信 · "+p.chapter;gr.textContent=p.letter.greet;gr.style.setProperty("--i","0");body.innerHTML="";p.letter.paras.forEach((txt,i)=>{const d=document.createElement("p");d.textContent=txt;d.style.setProperty("--i",String(i+1));body.appendChild(d)});const ni=p.letter.paras.length+1;sign.style.setProperty("--i",String(ni));el.style.setProperty("--seal-delay",(.32+ni*.085).toFixed(2)+"s");el.classList.remove("is-open");void el.offsetWidth;el.setAttribute("aria-hidden","false");el.classList.add("is-open");this._winLetterOpen=!0;this._winLetterId=id}
+_winHideLetter(){if(!this._winLetterEl)return;this._winLetterOpen=!1;this._winLetterId=null;this._winLetterEl.classList.remove("is-open");this._winLetterEl.setAttribute("aria-hidden","true")}
+_winCloseLetter(){if(!this._winLetterOpen)return;this._winHideLetter();this.experience.mode==="FOCUS"&&this.experience.exitFocus()}
+_winBackToTree(){const ex=this.experience;if(ex.mode==="TREE")return;clearTimeout(this._winFocusTimer);this._winLetterOpen&&this._winHideLetter();ex.mode==="FOCUS"&&ex.exitFocus("TREE");ex.setMode("TREE");try{this.syncModeUI();this.sound&&this.sound.playSfx("gather")}catch(err){}this.introPoetry&&this.introPoetry.classList.remove("poetry-dismissed");this._winScatterQuiet=!1}'''
+js = once_replace(
+    js,
+    "_initGreeting(){this.greetingEl.textContent=this.savedGreeting}",
+    win_methods_fn + "_initGreeting(){this.greetingEl.textContent=this.savedGreeting}",
+    "add-win-letter-methods",
+)
+# 页面初始化时把六张祝福照片挂到 3D 照片墙上（平时透明，星云散开时浮现）
+js = once_replace(
+    js,
+    "this.storedPhotosReady=this._loadStoredPhotos(),new yb(",
+    "this.storedPhotosReady=this._loadStoredPhotos(),new yb(",
+    "win-album-preload",
+)
+# 聚焦某张照片时打开对应的信；退回星云时合上信
+js = once_replace(
+    js,
+    'onFocusChange:h=>{i==null||i.syncModeUI(),h&&e.playSfx("flip")}',
+    'onFocusChange:h=>{i==null||i.syncModeUI(),h&&e.playSfx("flip"),i&&i._winOnFocusChange(h)}',
+    "win-focus-hook",
+)
+
+# 星云态：六张祝福照片适度放大，并在底部给「轻触一张照片」提示条留出空间
+js = once_replace(
+    js,
+    "const R=(.05+1.15*u)*c*Math.min(1,.8+i.aspect*.2)*xs(Math.sqrt(14/this.items.length),.76,1);",
+    "const R=(.05+1.15*u)*c*Math.min(1,.8+i.aspect*.2)*xs(Math.sqrt(14/this.items.length),.76,1)*(this.items.length===6?1.85:1);",
+    "win-photo-scale",
+)
+js = once_replace(
+    js,
+    "d.screenPos.x=xs(d.screenPos.x-v,-o+d.screenRadius,o-d.screenRadius),d.screenPos.y=xs(d.screenPos.y-R,-1+d.screenRadius,1-d.screenRadius),g.screenPos.x=xs(g.screenPos.x+v,-o+g.screenRadius,o-g.screenRadius),g.screenPos.y=xs(g.screenPos.y+R,-1+g.screenRadius,1-g.screenRadius)",
+    "d.screenPos.x=xs(d.screenPos.x-v,-o+d.screenRadius,o-d.screenRadius),d.screenPos.y=xs(d.screenPos.y-R,-.64+d.screenRadius,1-d.screenRadius),g.screenPos.x=xs(g.screenPos.x+v,-o+g.screenRadius,o-g.screenRadius),g.screenPos.y=xs(g.screenPos.y+R,-.64+g.screenRadius,1-g.screenRadius)",
+    "win-photo-bottom-safe",
 )
 
 # ---------------------------------------------------------------------------
@@ -269,7 +340,64 @@ override_css = """
   .poetry-line.poetry-sign { margin-top: .5em; }
 }
 """
-css = css + override_css
+
+win_css = r"""/* ===== 星河来信：树顶星星引导 ===== */
+#intro-poetry.poetry-dismissed { opacity: 0; transform: translateY(-10px) scale(.985); filter: blur(3px); transition: opacity .8s ease, transform .9s ease, filter .9s ease; }
+#win-star-guide { position: fixed; left: 0; top: 0; z-index: 6; pointer-events: none; opacity: 0; transition: opacity 1s ease; will-change: transform; }
+#win-star-guide.is-on { opacity: 1; }
+.win-star-ring { position: absolute; left: 0; top: 0; width: var(--r, 120px); height: var(--r, 120px); margin: calc(var(--r, 120px) * -.5) 0 0 calc(var(--r, 120px) * -.5); border-radius: 50%; border: 1.5px solid rgba(255, 230, 170, .85); box-shadow: 0 0 26px rgba(255, 206, 120, .48), inset 0 0 24px rgba(255, 206, 120, .2); animation: winStarBreath 2.8s ease-in-out infinite; }
+.win-star-ring::before, .win-star-ring::after { content: ""; position: absolute; inset: -1px; border-radius: 50%; border: 1.5px solid rgba(255, 228, 166, .6); animation: winStarRipple 2.8s cubic-bezier(.2, .6, .3, 1) infinite; }
+.win-star-ring::after { animation-delay: 1.4s; }
+.win-star-tip { position: absolute; left: 0; bottom: calc(var(--r, 120px) * .5 + 16px); transform: translateX(-50%); white-space: nowrap; font-family: "Long Cang", "Kaiti SC", "STKaiti", serif; font-size: clamp(17px, 4.4vw, 24px); line-height: 1.2; letter-spacing: .14em; color: #ffeecb; text-shadow: 0 0 14px rgba(255, 198, 112, .72), 0 0 3px rgba(255, 214, 150, .8), 0 1px 3px rgba(0, 0, 0, .85); animation: winTipBreath 2.8s ease-in-out infinite; }
+@keyframes winStarBreath { 0%, 100% { transform: scale(.93); opacity: .7; } 50% { transform: scale(1.06); opacity: 1; } }
+@keyframes winStarRipple { 0% { transform: scale(1); opacity: .55; } 72%, 100% { transform: scale(1.52); opacity: 0; } }
+@keyframes winTipBreath { 0%, 100% { opacity: .62; } 50% { opacity: 1; } }
+
+/* ===== 星云散开后的提示与返回 ===== */
+#win-scatter-ui { position: fixed; left: 0; right: 0; top: calc(env(safe-area-inset-top, 0px) + 16px); bottom: auto; z-index: 5; display: flex; flex-direction: row; flex-wrap: wrap; justify-content: center; align-items: center; gap: 10px 16px; padding: 0 14px; box-sizing: border-box; pointer-events: none; opacity: 0; transition: opacity .9s ease; }
+#win-scatter-ui.is-on { opacity: 1; }
+.win-scatter-tip { font-family: "Long Cang", "Kaiti SC", "STKaiti", serif; font-size: clamp(18px, 4.7vw, 24px); letter-spacing: .14em; color: #ffeac3; padding: 7px 20px 8px; border-radius: 999px; background: rgba(12, 8, 5, .36); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); text-shadow: 0 0 14px rgba(255, 196, 110, .6), 0 1px 2px rgba(0, 0, 0, .7); transition: opacity 1.4s ease, transform .6s ease; animation: winTipBreath 3.2s ease-in-out infinite; }
+#win-scatter-ui.is-quiet .win-scatter-tip { opacity: 0; transform: translateY(-6px); animation: none; }
+.win-return-btn { pointer-events: auto; font-family: "Long Cang", "Kaiti SC", "STKaiti", serif; font-size: clamp(15px, 3.9vw, 19px); letter-spacing: .1em; color: #f6e3bd; background: rgba(24, 16, 9, .42); border: 1px solid rgba(255, 220, 160, .34); border-radius: 999px; padding: 6px 20px 7px; cursor: pointer; -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); transition: background .3s ease, border-color .3s ease, box-shadow .3s ease, transform .3s ease; }
+.win-return-btn:hover { background: rgba(64, 42, 20, .55); border-color: rgba(255, 228, 172, .65); box-shadow: 0 0 20px rgba(255, 198, 116, .28); transform: translateY(-1px); }
+.win-return-btn:active { transform: scale(.96); }
+
+/* ===== 信纸弹层 ===== */
+#win-letter { position: fixed; inset: 0; z-index: 30; display: flex; align-items: center; justify-content: center; padding: max(16px, 2.6vh) 16px; opacity: 0; visibility: hidden; transition: opacity .4s ease, visibility 0s linear .4s; background: radial-gradient(ellipse at 50% 46%, rgba(22, 14, 8, .22) 0%, rgba(6, 4, 9, .62) 62%, rgba(3, 2, 6, .82) 100%); -webkit-backdrop-filter: blur(5px) saturate(.9); backdrop-filter: blur(5px) saturate(.9); }
+#win-letter.is-open { opacity: 1; visibility: visible; transition: opacity .4s ease, visibility 0s; }
+.win-letter-paper { position: relative; box-sizing: border-box; width: min(88vw, 540px); max-height: calc(100dvh - 28px); overflow: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; padding: clamp(24px, 4.4vh, 42px) clamp(22px, 5.4vw, 52px) clamp(20px, 3.4vh, 32px); border-radius: 5px 5px 7px 7px; color: #3c2a1e; opacity: 0; transform: translateY(34px) scale(.9) rotate(-1.8deg); transform-origin: 50% 55%; transition: transform .66s cubic-bezier(.2, .9, .25, 1), opacity .42s ease; box-shadow: 0 36px 90px rgba(0, 0, 0, .66), 0 10px 28px rgba(0, 0, 0, .5), 0 0 0 1px rgba(255, 236, 200, .5), 0 0 80px rgba(255, 186, 104, .12); background: radial-gradient(130% 90% at 10% 0%, rgba(255, 255, 255, .62) 0%, rgba(255, 255, 255, 0) 52%), radial-gradient(100% 85% at 100% 100%, rgba(188, 138, 74, .26) 0%, rgba(188, 138, 74, 0) 58%), repeating-linear-gradient(4deg, rgba(128, 92, 48, .032) 0 1px, transparent 1px 5px), linear-gradient(158deg, #fcf4e2 0%, #f6e8cd 46%, #efdcbb 100%); }
+.win-letter-paper::-webkit-scrollbar { display: none; }
+.win-letter-paper::before { content: ""; position: absolute; inset: 9px; border: 1px solid rgba(173, 126, 66, .34); border-radius: 3px; pointer-events: none; }
+.win-letter-paper::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; box-shadow: inset 0 0 60px rgba(150, 102, 50, .14), inset 0 1px 0 rgba(255, 255, 255, .65); }
+#win-letter.is-open .win-letter-paper { opacity: 1; transform: translateY(0) scale(1) rotate(-.6deg); }
+.win-letter-head { display: flex; align-items: center; justify-content: center; gap: 12px; margin-bottom: clamp(14px, 2.4vh, 22px); font-family: "Songti SC", "Noto Serif SC", "STSong", serif; font-size: 12px; letter-spacing: .42em; color: #9a723f; opacity: 0; transition: opacity .6s ease .12s; }
+#win-letter.is-open .win-letter-head { opacity: .95; }
+.win-letter-star { font-size: 11px; letter-spacing: 0; color: #c99a4e; text-shadow: 0 0 8px rgba(230, 168, 80, .5); }
+.win-letter-chapter { padding-left: .42em; }
+.win-letter-greet, .win-letter-body p, .win-letter-sign { opacity: 0; transform: translateY(12px); transition: opacity .55s ease, transform .62s cubic-bezier(.2, .8, .25, 1); transition-delay: calc(.16s + var(--i, 0) * .085s); }
+#win-letter.is-open .win-letter-greet, #win-letter.is-open .win-letter-body p, #win-letter.is-open .win-letter-sign { opacity: 1; transform: translateY(0); }
+.win-letter-greet { font-family: "Long Cang", "Kaiti SC", "STKaiti", serif; font-size: clamp(28px, 7vw, 36px); line-height: 1.3; color: #38261a; margin-bottom: .26em; letter-spacing: .04em; }
+.win-letter-body { font-family: "Long Cang", "Kaiti SC", "STKaiti", serif; font-size: clamp(20px, 5.4vw, 27px); line-height: 1.86; letter-spacing: .045em; color: #3f2d21; }
+.win-letter-body p { margin: 0 0 .4em; }
+.win-letter-body p:last-child { margin-bottom: 0; }
+.win-letter-sign { margin-top: clamp(14px, 2.6vh, 24px); text-align: right; padding-right: 8px; font-family: "Long Cang", "Kaiti SC", "STKaiti", serif; color: #43301f; }
+.win-letter-sign-name { font-size: clamp(20px, 5.2vw, 26px); letter-spacing: .04em; }
+.win-letter-vibes { font-family: "Great Vibes", cursive; font-size: 1.32em; line-height: 1; margin-left: 4px; color: #7a5230; display: inline-block; transform: translateY(2px); }
+.win-letter-date { font-family: "Songti SC", "Noto Serif SC", "STSong", serif; font-size: 12px; letter-spacing: .28em; color: #9b7444; margin-top: 4px; padding-right: 4px; }
+.win-seal { position: absolute; right: clamp(16px, 4vw, 30px); top: clamp(14px, 2.6vh, 24px); width: 46px; height: 46px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-family: "Long Cang", "Kaiti SC", serif; font-size: 25px; line-height: 1; color: #fbead9; background: radial-gradient(circle at 34% 30%, #c1473b 0%, #a52e26 52%, #7f1e19 100%); box-shadow: inset 0 0 0 2px rgba(255, 222, 200, .28), inset 0 2px 5px rgba(255, 255, 255, .22), inset 0 -3px 6px rgba(60, 8, 6, .45), 0 4px 10px rgba(70, 16, 10, .35); transform: rotate(-9deg) scale(0); opacity: 0; transition: transform .5s cubic-bezier(.34, 1.56, .64, 1), opacity .3s ease; transition-delay: var(--seal-delay, .7s); pointer-events: none; }
+#win-letter.is-open .win-seal { transform: rotate(-9deg) scale(1); opacity: .94; }
+.win-letter-close { display: block; margin: clamp(14px, 2.2vh, 20px) auto 0; padding: 6px 26px 7px; font-family: "Long Cang", "Kaiti SC", "STKaiti", serif; font-size: clamp(18px, 4.6vw, 22px); line-height: 1.3; letter-spacing: .16em; color: #6c4a2b; background: transparent; border: 1px solid rgba(150, 104, 56, .5); border-radius: 999px; cursor: pointer; opacity: 0; transition: opacity .45s ease .5s, background .25s ease, border-color .25s ease, box-shadow .25s ease, color .25s ease; }
+#win-letter.is-open .win-letter-close { opacity: .92; }
+.win-letter-close:hover { background: rgba(150, 100, 50, .12); border-color: rgba(140, 92, 44, .8); box-shadow: 0 0 16px rgba(200, 150, 80, .22); color: #4f331b; }
+.win-letter-close:active { background: rgba(150, 100, 50, .2); }
+@media (max-width: 420px) {
+  .win-letter-paper { width: min(90vw, 540px); padding-left: 22px; padding-right: 22px; }
+  .win-seal { width: 40px; height: 40px; font-size: 22px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .win-star-ring, .win-star-ring::before, .win-star-ring::after, .win-star-tip, .win-scatter-tip { animation: none; }
+}"""
+css = css + override_css + "\n" + win_css
 
 # ---------------------------------------------------------------------------
 # 7) 内联为单文件
@@ -304,9 +432,20 @@ FONT_JOBS = [
      "https://raw.githubusercontent.com/google/fonts/main/ofl/greatvibes/GreatVibes-Regular.ttf"),
 ]
 font_dir = os.path.join(SRC, "fonts")
+album_texts = []
+try:
+    for _it in album_items:
+        for _l in _it.get("lines") or []:
+            album_texts.append(_l)
+        _lt = _it.get("letter") or {}
+        album_texts.append(_lt.get("greet") or "")
+        album_texts.extend(_lt.get("paras") or [])
+except Exception:
+    pass
 font_texts = {
-    "Long Cang": "".join([blessing.get("to") or ""] + (blessing.get("lines") or [])) + "圣诞快乐" + ASCII_CHARS,
-    "Great Vibes": "Merry Christmas " + ASCII_CHARS,
+    "Long Cang": "".join([blessing.get("to") or ""] + (blessing.get("lines") or []) + album_texts)
+    + "圣诞快乐星河来信第一二三四五六封若菡：你最好的朋友轻轻合上菡轻触张照片读一封树顶的星星让星云散开回到圣诞树·✦" + ASCII_CHARS,
+    "Great Vibes": "Merry Christmas YinXue" + ASCII_CHARS,
 }
 cache_dir = os.path.join(BASE, ".fontcache")
 os.makedirs(cache_dir, exist_ok=True)

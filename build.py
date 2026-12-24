@@ -252,8 +252,9 @@ window.addEventListener("resize",()=>{this._winGuideReady&&this._winUpdateGuide(
 window.addEventListener("keydown",e=>{if(e.key==="Escape"&&this._winLetterOpen){e.preventDefault();this._winCloseLetter()}})}
 _winStarInfo(){const ex=this.experience,tp=ex.treeParticles,su=tp.starUniforms,cam=ex.camera,cv=ex.canvas;const i0=su.u_intro.value,v0=su.u_countdownVisibility.value;let t=(i0-.70)/.22;t=t<0?0:t>1?1:t;const starP=t*t*(3-2*t)*v0;if(starP<=.05)return null;tp.starPoints.updateMatrixWorld();const g=tp.starGeometry.attributes.position,sc0=Math.max(0,Math.min(1,ex.scatterFactor)),sm0=sc0*sc0*(3-2*sc0),gy=g.getY(0),v=tp._starHitPoint.set(g.getX(0),gy+(5.1-gy)*sm0,g.getZ(0));v.applyMatrix4(tp.starPoints.matrixWorld).applyMatrix4(cam.matrixWorldInverse);const depth=-v.z;v.applyMatrix4(cam.projectionMatrix);const rect=cv.getBoundingClientRect(),x=rect.left+(v.x*.5+.5)*rect.width,y=rect.top+(1-(v.y*.5+.5))*rect.height,pop=starP*(1+.34*Math.sin(starP*Math.PI)),px=Math.min(224,Math.max(2,1.62*2.15*su.u_pixelScale.value*pop/Math.max(depth,.1)));return{x,y,r:Math.max(38,px*.58)}}
 _winStarTap(){const ex=this.experience;if(ex.mode!=="TREE"||this._winScattering)return;this._winScattering=!0;try{this.sound&&this.sound.playSfx("explode")}catch(err){}try{const c=ex._crownVec||ex._hitPoint.set(0,9.9,0);ex.sparkBurst.trigger(c,ex.targetTheme.sparkColors);ex.treeParticles.triggerPulse(c)}catch(err){}this._winAddAlbum();this.introPoetry&&this.introPoetry.classList.add("poetry-dismissed");ex.setMode("SCATTER");try{this.syncModeUI()}catch(err){}setTimeout(()=>{this._winScattering=!1},900)}
-_winBuildGuideDom(){if(!this._winGuide){const g=document.createElement("div");g.id="win-star-guide";g.setAttribute("aria-hidden","true");g.innerHTML='<div class="win-star-ring"></div><div class="win-star-tip">轻触树顶的星星 · 让星云散开</div>';document.body.appendChild(g);this._winGuide=g}}
-_winUpdateGuide(){const ex=this.experience;this._winGuide||this._winBuildGuideDom();const g=this._winGuide,mode=ex.mode;let guideOn=!1,backHint=!1;if(this._winGuideReady&&!this._winLetterOpen){if(mode==="TREE"&&ex.scatterFactor<.05)guideOn=!0;else if(mode==="SCATTER"&&ex.scatterFactor>.45)backHint=!0}const info=(guideOn||backHint)?this._winStarInfo():null;if(info){g.style.transform="translate3d("+info.x.toFixed(1)+"px,"+info.y.toFixed(1)+"px,0)";const r=Math.round(info.r+10);g._r!==r&&(g._r=r,g.style.setProperty("--r",r+"px"));g.classList.contains("is-on")||g.classList.add("is-on");g.classList.toggle("is-back",backHint)}else{g.classList.contains("is-on")&&g.classList.remove("is-on");g.classList.remove("is-back")}}
+_winBuildGuideDom(){if(!this._winGuide){const g=document.createElement("div");g.id="win-star-guide";g.setAttribute("aria-hidden","true");g.innerHTML='<div class="win-star-ring"></div>';document.body.appendChild(g);this._winGuide=g}}
+_winFlashHint(){const g=this._winGuide;if(!g)return;clearTimeout(this._winFlashTimer);g.classList.remove("is-on");void g.offsetWidth;g.classList.add("is-on");this._winFlashTimer=setTimeout(()=>{g.classList.remove("is-on")},2400)}
+_winUpdateGuide(){const ex=this.experience;this._winGuide||this._winBuildGuideDom();const g=this._winGuide;let key="";if(this._winGuideReady&&!this._winLetterOpen){if(ex.mode==="TREE"&&ex.scatterFactor<.05)key="tree";else if(ex.mode==="SCATTER"&&ex.scatterFactor>.45)key="scatter"}if(this._winHintKey!==key){this._winHintKey=key;if(key){const info=this._winStarInfo();if(info){g.style.transform="translate3d("+info.x.toFixed(1)+"px,"+info.y.toFixed(1)+"px,0)";const r=Math.round(info.r+8);g._r=r;g.style.setProperty("--r",r+"px");this._winFlashHint()}}else{clearTimeout(this._winFlashTimer);g.classList.remove("is-on")}}if(key&&g.classList.contains("is-on")){const info=this._winStarInfo();if(info){g.style.transform="translate3d("+info.x.toFixed(1)+"px,"+info.y.toFixed(1)+"px,0)";const r=Math.round(info.r+8);g._r!==r&&(g._r=r,g.style.setProperty("--r",r+"px"))}}}
 _winTick(){if(this._winRaf)return;const step=()=>{this._winRaf=requestAnimationFrame(step);this._winUpdateGuide()};this._winRaf=requestAnimationFrame(step)}
 _winOnFocusChange(id){if(id){if(!WIN_ALBUM.some(p=>p.id===id))return;clearTimeout(this._winFocusTimer);this.experience.photoWall.visible||this.experience.photoWall.setVisible(!0);this._winFocusTimer=setTimeout(()=>{const ex=this.experience;ex.mode==="FOCUS"&&ex.focusedPhotoId===id&&this._winOpenLetter(id)},760)}else{clearTimeout(this._winFocusTimer);this._winLetterOpen&&this._winHideLetter()}}
 _winEnsureLetterDom(){if(this._winLetterEl)return this._winLetterEl;const el=document.createElement("div");el.id="win-letter";el.className="win-letter";el.setAttribute("aria-hidden","true");el.innerHTML='<div class="win-letter-paper" role="dialog" aria-modal="true" aria-label="星河来信"><div class="win-letter-head"><span class="win-letter-star">✦</span><span class="win-letter-chapter" id="win-letter-chapter"></span><span class="win-letter-star">✦</span></div><div class="win-letter-greet" id="win-letter-greet"></div><div class="win-letter-body" id="win-letter-body"></div><div class="win-letter-sign" id="win-letter-sign"><div class="win-letter-sign-name">你最好的朋友 <span class="win-letter-vibes">YinXue</span></div><div class="win-letter-date">2026 · 圣诞夜</div></div><div class="win-seal" aria-hidden="true">菡</div><button class="win-letter-close" type="button">轻轻合上</button></div>';document.body.appendChild(el);el.addEventListener("click",e=>{e.target===el&&this._winCloseLetter()});el.querySelector(".win-letter-close").addEventListener("click",()=>this._winCloseLetter());this._winLetterEl=el;return el}
@@ -342,18 +343,13 @@ override_css = """
 
 win_css = r"""/* ===== 星河来信：树顶星星引导 ===== */
 #intro-poetry.poetry-dismissed { opacity: 0; transform: translateY(-10px) scale(.985); filter: blur(3px); transition: opacity .8s ease, transform .9s ease, filter .9s ease; }
-#win-star-guide { position: fixed; left: 0; top: 0; z-index: 6; pointer-events: none; opacity: 0; transition: opacity 1s ease; will-change: transform; }
-#win-star-guide.is-on { opacity: 1; }
-.win-star-ring { position: absolute; left: 0; top: 0; width: var(--r, 120px); height: var(--r, 120px); margin: calc(var(--r, 120px) * -.5) 0 0 calc(var(--r, 120px) * -.5); border-radius: 50%; border: 1.5px solid rgba(255, 230, 170, .85); box-shadow: 0 0 26px rgba(255, 206, 120, .48), inset 0 0 24px rgba(255, 206, 120, .2); animation: winStarBreath 2.8s ease-in-out infinite; }
-.win-star-ring::before, .win-star-ring::after { content: ""; position: absolute; inset: -1px; border-radius: 50%; border: 1.5px solid rgba(255, 228, 166, .6); animation: winStarRipple 2.8s cubic-bezier(.2, .6, .3, 1) infinite; }
-.win-star-ring::after { animation-delay: 1.4s; }
-.win-star-tip { position: absolute; left: 0; bottom: calc(var(--r, 120px) * .5 + 16px); transform: translateX(-50%); white-space: nowrap; font-family: "Long Cang", "Kaiti SC", "STKaiti", serif; font-size: clamp(17px, 4.4vw, 24px); line-height: 1.2; letter-spacing: .14em; color: #ffeecb; text-shadow: 0 0 14px rgba(255, 198, 112, .72), 0 0 3px rgba(255, 214, 150, .8), 0 1px 3px rgba(0, 0, 0, .85); animation: winTipBreath 2.8s ease-in-out infinite; }
-@keyframes winStarBreath { 0%, 100% { transform: scale(.93); opacity: .7; } 50% { transform: scale(1.06); opacity: 1; } }
-@keyframes winStarRipple { 0% { transform: scale(1); opacity: .55; } 72%, 100% { transform: scale(1.52); opacity: 0; } }
-@keyframes winTipBreath { 0%, 100% { opacity: .62; } 50% { opacity: 1; } }
-#win-star-guide.is-back .win-star-tip { display: none; }
-#win-star-guide.is-back .win-star-ring { border-color: rgba(255, 230, 170, .62); box-shadow: 0 0 24px rgba(255, 206, 120, .38), inset 0 0 20px rgba(255, 206, 120, .14); animation: winStarBreath 3.2s ease-in-out infinite; }
-#win-star-guide.is-back .win-star-ring::before, #win-star-guide.is-back .win-star-ring::after { display: none; }
+#win-star-guide { position: fixed; left: 0; top: 0; z-index: 6; pointer-events: none; opacity: 1; will-change: transform; }
+.win-star-ring { position: absolute; left: 0; top: 0; width: var(--r, 120px); height: var(--r, 120px); margin: calc(var(--r, 120px) * -.5) 0 0 calc(var(--r, 120px) * -.5); border-radius: 50%; border: 2px solid rgba(255, 239, 200, .92); opacity: 0; box-shadow: 0 0 34px rgba(255, 214, 130, .7), 0 0 84px rgba(255, 190, 96, .36), inset 0 0 30px rgba(255, 220, 150, .45); background: radial-gradient(circle, rgba(255, 244, 208, 0) 54%, rgba(255, 226, 160, .22) 72%, rgba(255, 206, 120, 0) 82%); will-change: transform, opacity; }
+.win-star-ring::before { content: ""; position: absolute; inset: -26%; border-radius: 50%; background: radial-gradient(circle, rgba(255, 250, 232, .7) 0%, rgba(255, 234, 180, .32) 34%, rgba(255, 210, 120, 0) 68%); opacity: 0; }
+#win-star-guide.is-on .win-star-ring { animation: winStarFlash 1.1s ease-in-out 2 both; }
+#win-star-guide.is-on .win-star-ring::before { animation: winStarCoreFlash 1.1s ease-in-out 2 both; }
+@keyframes winStarFlash { 0%, 100% { opacity: 0; transform: scale(.82); } 40% { opacity: 1; transform: scale(1.08); } 62% { opacity: .85; transform: scale(1.02); } 82% { opacity: .25; transform: scale(.99); } }
+@keyframes winStarCoreFlash { 0%, 100% { opacity: 0; transform: scale(.7); } 42% { opacity: 1; transform: scale(1.08); } 70% { opacity: .35; transform: scale(1.18); } }
 #win-scatter-ui { display: none !important; }
 
 /* ===== 星云散开后的提示与返回 ===== */
@@ -368,10 +364,21 @@ win_css = r"""/* ===== 星河来信：树顶星星引导 ===== */
 /* ===== 信纸弹层 ===== */
 #win-letter { position: fixed; inset: 0; z-index: 30; display: flex; align-items: center; justify-content: center; padding: max(16px, 2.6vh) 16px; opacity: 0; visibility: hidden; transition: opacity .4s ease, visibility 0s linear .4s; background: radial-gradient(ellipse at 50% 46%, rgba(22, 14, 8, .22) 0%, rgba(6, 4, 9, .62) 62%, rgba(3, 2, 6, .82) 100%); -webkit-backdrop-filter: blur(5px) saturate(.9); backdrop-filter: blur(5px) saturate(.9); }
 #win-letter.is-open { opacity: 1; visibility: visible; transition: opacity .4s ease, visibility 0s; }
-.win-letter-paper { position: relative; box-sizing: border-box; width: min(88vw, 540px); max-height: calc(100dvh - 28px); overflow: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; padding: clamp(24px, 4.4vh, 42px) clamp(22px, 5.4vw, 52px) clamp(20px, 3.4vh, 32px); border-radius: 5px 5px 7px 7px; color: #3c2a1e; opacity: 0; transform: translateY(34px) scale(.9) rotate(-1.8deg); transform-origin: 50% 55%; transition: transform .66s cubic-bezier(.2, .9, .25, 1), opacity .42s ease; box-shadow: 0 36px 90px rgba(0, 0, 0, .66), 0 10px 28px rgba(0, 0, 0, .5), 0 0 0 1px rgba(255, 236, 200, .5), 0 0 80px rgba(255, 186, 104, .12); background: radial-gradient(130% 90% at 10% 0%, rgba(255, 255, 255, .62) 0%, rgba(255, 255, 255, 0) 52%), radial-gradient(100% 85% at 100% 100%, rgba(188, 138, 74, .26) 0%, rgba(188, 138, 74, 0) 58%), repeating-linear-gradient(4deg, rgba(128, 92, 48, .032) 0 1px, transparent 1px 5px), linear-gradient(158deg, #fcf4e2 0%, #f6e8cd 46%, #efdcbb 100%); }
+.win-letter-paper { position: relative; box-sizing: border-box; width: min(88vw, 540px); max-height: calc(100dvh - 28px); overflow: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; padding: clamp(24px, 4.4vh, 42px) clamp(22px, 5.4vw, 52px) clamp(20px, 3.4vh, 32px); border-radius: 5px 5px 7px 7px; color: #3c2a1e; opacity: 0; transform: translateY(34px) scale(.9) rotate(-1.8deg); transform-origin: 50% 55%; transition: transform .66s cubic-bezier(.2, .9, .25, 1), opacity .42s ease; box-shadow: 0 38px 92px rgba(0, 0, 0, .68), 0 12px 30px rgba(0, 0, 0, .52), 0 2px 0 rgba(255, 246, 226, .55), 0 0 0 1px rgba(255, 233, 194, .42), 0 0 86px rgba(255, 186, 104, .13); background-color: #f6ebd4;
+  background-image:
+    linear-gradient(180deg, rgba(255, 255, 255, 0) 33.35%, rgba(122, 88, 48, .09) 33.78%, rgba(255, 255, 255, .34) 34.02%, rgba(255, 255, 255, 0) 34.7%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0) 66.1%, rgba(122, 88, 48, .075) 66.55%, rgba(255, 255, 255, .28) 66.8%, rgba(255, 255, 255, 0) 67.45%),
+    linear-gradient(90deg, rgba(255, 255, 255, 0) 49.55%, rgba(122, 88, 48, .05) 49.9%, rgba(255, 255, 255, .16) 50.1%, rgba(255, 255, 255, 0) 50.55%),
+    radial-gradient(120% 80% at 14% 4%, rgba(255, 252, 240, .72) 0%, rgba(255, 252, 240, 0) 55%),
+    radial-gradient(110% 90% at 100% 100%, rgba(158, 108, 52, .3) 0%, rgba(188, 138, 74, 0) 62%),
+    url("__WIN_PAPER_TILE__"),
+    linear-gradient(158deg, #fbf3e1 0%, #f5e8cd 46%, #ecd9b6 100%);
+  background-size: auto, auto, auto, auto, auto, 512px 512px, auto;
+  background-repeat: no-repeat, no-repeat, no-repeat, no-repeat, no-repeat, repeat, no-repeat;
+  background-blend-mode: multiply, multiply, multiply, normal, normal, multiply, normal; }
 .win-letter-paper::-webkit-scrollbar { display: none; }
-.win-letter-paper::before { content: ""; position: absolute; inset: 9px; border: 1px solid rgba(173, 126, 66, .34); border-radius: 3px; pointer-events: none; }
-.win-letter-paper::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; box-shadow: inset 0 0 60px rgba(150, 102, 50, .14), inset 0 1px 0 rgba(255, 255, 255, .65); }
+.win-letter-paper::before { content: ""; position: absolute; inset: 9px; border: 1px solid rgba(160, 112, 58, .44); border-radius: 3px; box-shadow: 0 0 0 3px rgba(255, 250, 238, .34), inset 0 0 0 3px rgba(255, 250, 238, .25), inset 0 0 0 4px rgba(160, 112, 58, .15); pointer-events: none; }
+.win-letter-paper::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; box-shadow: inset 0 0 72px rgba(138, 92, 44, .22), inset 0 0 18px rgba(255, 250, 235, .3), inset 0 1px 0 rgba(255, 255, 255, .78), inset 0 -16px 28px rgba(122, 84, 42, .14); background: radial-gradient(120% 70% at 50% 0%, rgba(255, 250, 236, .26) 0%, rgba(255, 250, 236, 0) 45%), radial-gradient(130% 80% at 50% 120%, rgba(118, 80, 40, .14) 0%, rgba(118, 80, 40, 0) 55%); }
 #win-letter.is-open .win-letter-paper { opacity: 1; transform: translateY(0) scale(1) rotate(-.6deg); }
 .win-letter-head { display: flex; align-items: center; justify-content: center; gap: 12px; margin-bottom: clamp(14px, 2.4vh, 22px); font-family: "Songti SC", "Noto Serif SC", "STSong", serif; font-size: 12px; letter-spacing: .42em; color: #9a723f; opacity: 0; transition: opacity .6s ease .12s; }
 #win-letter.is-open .win-letter-head { opacity: .95; }
@@ -380,7 +387,7 @@ win_css = r"""/* ===== 星河来信：树顶星星引导 ===== */
 .win-letter-greet, .win-letter-body p, .win-letter-sign { opacity: 0; transform: translateY(12px); transition: opacity .55s ease, transform .62s cubic-bezier(.2, .8, .25, 1); transition-delay: calc(.16s + var(--i, 0) * .085s); }
 #win-letter.is-open .win-letter-greet, #win-letter.is-open .win-letter-body p, #win-letter.is-open .win-letter-sign { opacity: 1; transform: translateY(0); }
 .win-letter-greet { font-family: "Long Cang", "Kaiti SC", "STKaiti", serif; font-size: clamp(28px, 7vw, 36px); line-height: 1.3; color: #38261a; margin-bottom: .26em; letter-spacing: .04em; }
-.win-letter-body { font-family: "Long Cang", "Kaiti SC", "STKaiti", serif; font-size: clamp(20px, 5.4vw, 27px); line-height: 1.86; letter-spacing: .045em; color: #3f2d21; }
+.win-letter-body { font-family: "Long Cang", "Kaiti SC", "STKaiti", serif; font-size: clamp(20px, 5.4vw, 27px); line-height: 1.86; letter-spacing: .045em; color: #3f2d21; text-shadow: 0 .4px .25px rgba(58, 38, 22, .32); }
 .win-letter-body p { margin: 0 0 .4em; }
 .win-letter-body p:last-child { margin-bottom: 0; }
 .win-letter-sign { margin-top: clamp(14px, 2.6vh, 24px); text-align: right; padding-right: 8px; font-family: "Long Cang", "Kaiti SC", "STKaiti", serif; color: #43301f; }
@@ -401,6 +408,10 @@ win_css = r"""/* ===== 星河来信：树顶星星引导 ===== */
   .win-star-ring, .win-star-ring::before, .win-star-ring::after, .win-star-tip, .win-scatter-tip { animation: none; }
 }"""
 css = css + override_css + "\n" + win_css
+_paper_path = os.path.join(SRC, "letter_paper.png")
+_paper_uri = "data:image/png;base64," + base64.b64encode(open(_paper_path, "rb").read()).decode("ascii")
+assert "__WIN_PAPER_TILE__" in css
+css = css.replace("__WIN_PAPER_TILE__", _paper_uri)
 
 # ---------------------------------------------------------------------------
 # 7) 内联为单文件

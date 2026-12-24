@@ -22,9 +22,9 @@ low /= max(0.0001, low.std())
 lum = 250.0 + grain + low * 5.5
 
 # 3) 暖纸底色
-r = np.clip(lum + 2.5, 228, 255)
-g = np.clip(lum - 3.0, 220, 252)
-b = np.clip(lum - 10.0, 206, 244)
+r = np.clip(lum + 2.5, 232, 255)
+g = np.clip(lum - 7.0, 222, 252)
+b = np.clip(lum - 3.0, 228, 253)
 tex = np.stack([r, g, b], axis=-1).astype(np.float32)
 
 # 4) 纤维丝：先在 2 倍画布绘制再缩回，线条更细腻
@@ -44,9 +44,9 @@ for _ in range(360):
     xm = (x + x2) / 2 + math.sin(ang) * sag
     ym = (y + y2) / 2 - math.cos(ang) * sag
     if random.random() < 0.72:
-        col = (146, 112, 74, random.randint(10, 26))
+        col = (152, 96, 118, random.randint(10, 26))
     else:
-        col = (255, 253, 244, random.randint(18, 44))
+        col = (255, 247, 250, random.randint(18, 44))
     w = 1 if random.random() < 0.75 else 2
     pts = []
     for t in np.linspace(0, 1, 8):
@@ -64,14 +64,14 @@ for _ in range(520):
     alpha = random.randint(8, 30)
     for ox in (-W, 0, W):
         for oy in (-W, 0, W):
-            d.ellipse([x - rad + ox, y - rad + oy, x + rad + ox, y + rad + oy], fill=(112, 82, 50, alpha))
+            d.ellipse([x - rad + ox, y - rad + oy, x + rad + ox, y + rad + oy], fill=(125, 78, 98, alpha))
 for _ in range(80):
     x = random.random() * W
     y = random.random() * W
     rad = random.uniform(0.8, 2.0) * scale
     for ox in (-W, 0, W):
         for oy in (-W, 0, W):
-            d.ellipse([x - rad + ox, y - rad + oy, x + rad + ox, y + rad + oy], fill=(255, 252, 242, random.randint(30, 60)))
+            d.ellipse([x - rad + ox, y - rad + oy, x + rad + ox, y + rad + oy], fill=(255, 246, 250, random.randint(30, 60)))
 overlay = overlay.resize((S, S), Image.LANCZOS)
 
 # 6) 叠加纤维与斑点到纸纹
